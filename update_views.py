@@ -48,10 +48,9 @@ class ViewsUpdater:
                     await db_conn.commit()
 
         except Exception as e:
-            # Не выводим ошибку для таймаутов, просто пропускаем
+            
             if not isinstance(e, asyncio.TimeoutError):
-                # Уменьшаем "шум" в логах
-                # print(f"Ошибка для {story_id}: {e}")
+                
                 pass
         finally:
             pbar.update(1)

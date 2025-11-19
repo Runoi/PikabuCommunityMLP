@@ -12,12 +12,10 @@ import pandas as pd
 from bs4 import BeautifulSoup, Tag
 from tqdm import tqdm
 
-# ... (Конфигурация, PostData, PostParser, SQLiteStorage остаются БЕЗ ИЗМЕНЕНИЙ) ...
-# --- 1. Конфигурация ---
 COMMUNITY = "mlp"
 CONCURRENCY_LIMIT = 15
 DB_FILE = f"pikabu_{COMMUNITY}_full.db"
-# --- 2. Модель данных ---
+
 @dataclass
 class PostData:
     story_id: int; url: Optional[str]; title: Optional[str]; datetime: Optional[str]
@@ -27,7 +25,7 @@ class PostData:
     has_video: int = 0; video_urls: List[str] = field(default_factory=list)
     has_gif: int = 0; gif_urls: List[str] = field(default_factory=list)
     has_external_links: int = 0; external_links: List[str] = field(default_factory=list)
-# --- 3. Парсер ---
+
 class PostParser:
     @staticmethod
     def _parse_rating_details(label: str) -> tuple[int, int]:
@@ -78,7 +76,7 @@ class PostParser:
         except (ValueError, TypeError) as e:
             print(f"Ошибка парсинга поста {story_id_val}: {e}")
             return None
-# --- 4. Хранилище ---
+
 class SQLiteStorage:
     def __init__(self, db_file: str): self._db_file = db_file; self._conn: Optional[aiosqlite.Connection] = None
     async def connect(self):
@@ -112,7 +110,7 @@ class SQLiteStorage:
                     :has_external_links, :external_links
                 )''', posts_to_insert); await self._conn.commit()
         except Exception as e: print(f"Ошибка при массовой записи в БД: {e}")
-    # ### НОВЫЙ МЕТОД ###
+    
     async def update_post_views(self, story_id: int, views: int):
         """Обновляет количество просмотров для одного поста."""
         if not self._conn: return
@@ -127,7 +125,6 @@ class SQLiteStorage:
     async def close(self):
         if self._conn: await self._conn.close()
 
-# --- 5. Скрапер (ОБНОВЛЕН) ---
 class PikabuScraper:
     """Оркестрирует процесс сбора данных: страницы, поиск, API."""
     SEARCH_URL = "https://pikabu.ru/community/{community_name}/search?d={d_from}&D={d_to}&page={page_num}"
@@ -165,19 +162,19 @@ class PikabuScraper:
         """Получает просмотры для одного поста и обновляет БД, используя response.json()."""
         url = self.VIEWS_API_URL.format(story_id=story_id)
         try:
-            # Таймаут для API можно сделать поменьше
+            
             timeout = aiohttp.ClientTimeout(total=15)
             async with session.get(url, timeout=timeout) as response:
                 response.raise_for_status()
                 
-                # Правильный и современный способ получить JSON
+                
                 data = await response.json()
                 
                 views = data.get('data', {}).get('v', 0)
                 if views > 0:
                     await self._storage.update_post_views(story_id, views)
         except Exception as e:
-            # Эта ошибка теперь будет ловить и сетевые проблемы, и проблемы с парсингом JSON
+            
             print(f"Ошибка при получении/обработке просмотров для {story_id}: {e}")
 
     async def _scrape_page_and_get_ids(self, session: aiohttp.ClientSession, url: str) -> Optional[List[int]]:
@@ -208,19 +205,18 @@ class PikabuScraper:
                     
                     story_ids = await self._scrape_page_and_get_ids(session, search_url)
                     if not story_ids:
-                        break # Посты за этот месяц на этой странице кончились
+                        break 
                     
-                    # Запускаем сбор просмотров для найденных постов
+                    
                     views_tasks = [self._fetch_and_update_views(session, story_id) for story_id in story_ids]
                     await asyncio.gather(*views_tasks)
                     
                     page_num += 1
-                    await asyncio.sleep(1.0) # Увеличим задержку, т.к. делаем много запросов
+                    await asyncio.sleep(1.0) 
         
         await self._storage.close()
 
 
-# --- 6. Точка входа в приложение ---
 async def main():
     print(f"Запускаем полный парсинг АРХИВА сообщества '{COMMUNITY}'...")
     print(f"База данных: {DB_FILE}")
